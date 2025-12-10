@@ -20,7 +20,7 @@ class Exports::AudienceExportService
     @tempfile = Tempfile.new(["Subscribers", ".csv"], encoding: "UTF-8")
 
     CSV.open(@tempfile, "wb", headers: FIELDS, write_headers: true) do |csv|
-      query = @user.audience_members.select(:id, :email, :min_created_at)
+      query = @user.audience_members.select(:email, :min_created_at)
 
       conditions = []
       conditions << "follower = true" if @options[:followers]
@@ -29,8 +29,10 @@ class Exports::AudienceExportService
 
       query = query.where(conditions.join(" OR "))
 
-      query.order(:min_created_at).find_each do |member|
-        csv << [member.email, member.min_created_at]
+      query.order(:min_created_at).in_batches(of: 10_000) do |batch|
+        batch.pluck(:email, :min_created_at).each do |email, min_created_at|
+          csv << [email, min_created_at]
+        end
       end
     end
 
